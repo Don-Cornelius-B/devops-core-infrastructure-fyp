@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attack Replay Console</title>
+<meta name="claude:search" content="An interactive replay console for a Kubernetes security demo. You step through what Argo CD, Kyverno and the API server do in the background when someone hand-edits a live pod or pushes a root pod through Git, with timings from a real recorded run. Dark ops-console look with an animated architecture diagram, a status timeline and speaker lines. Also called attack simulation, GitOps security walkthrough, demo dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* layout: header, KPI strip, scenario tabs, stage (diagram + narration), recorded timeline, stepper, evidence */
+:root{--bg:#0a0e13;--panel:#111823;--panel2:#0d141d;--line:#1f2a38;--line2:#33435a;--text:#dbe4ee;--mute:#8aa0b6;--accent:#52d1ff;--good:#3fdc9a;--warn:#ffb547;--bad:#ff5c6c;--disp:'Chakra Petch',system-ui,sans-serif;--body:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:400 15px/1.55 var(--body)}
+body{padding:20px 16px 44px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.hd{display:flex;flex-direction:column;gap:6px}
+.eyebrow{font:500 12px var(--mono);color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+.hd h1{font:700 30px/1.1 var(--disp);letter-spacing:.01em}
+.hd .sub{color:var(--mute);max-width:70ch}
+</style>
+<header class="hd">
+  <p class="eyebrow">AutoGuard-Loop · recorded run of 8 Dec 2026</p>
+  <h1>Attack Replay Console</h1>
+  <p class="sub">Step through what the cluster does in the background when someone tampers with it, or pushes a root pod through Git. Every timing below comes from the real run on Minikube (WSL2).</p>
+</header>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.kpi b{font:700 26px/1.1 var(--disp);font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px}
+.kpi small{font:400 11.5px var(--mono);color:var(--mute)}
+.kpi.g b{color:var(--good)}.kpi.r b{color:var(--bad)}.kpi.a b{color:var(--accent)}
+</style>
+<section class="kpis" aria-label="Recorded results">
+  <div class="kpi a"><b>2.38 s</b><span>Self-heal time after hand-tampering</span><small>mean of 3 runs: 2.44 · 2.32 · 2.38 s</small></div>
+  <div class="kpi r"><b>DENIED</b><span>Kyverno verdict on the root pod</span><small>policy disallow-root-user</small></div>
+  <div class="kpi a"><b>5 m 11 s</b><span>Retry window before Argo gives up</span><small>5 retries, then it stops</small></div>
+  <div class="kpi g"><b>240 / 240</b><span>Probes answered during the block</span><small>availability 100.00%</small></div>
+</section>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.tabs,.seg{display:flex;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:4px}
+.tabs button,.seg button{background:none;border:0;border-radius:7px;padding:8px 14px;color:var(--mute);font:500 14px var(--body)}
+.tabs button[aria-selected="true"],.seg button[aria-pressed="true"]{background:var(--panel);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+.seg{align-items:center}.seg i{font:500 11px var(--mono);color:var(--mute);padding:0 8px;font-style:normal}
+.seg button[data-gate="off"][aria-pressed="true"]{color:var(--warn)}
+.blurb{color:var(--mute);max-width:80ch}
+</style>
+<section class="bar">
+  <div class="tabs" role="tablist" aria-label="Scenario">
+    <button role="tab" id="tabB" data-sc="B" aria-selected="true">Bad actor pushes a root pod</button>
+    <button role="tab" id="tabA" data-sc="A" aria-selected="false">Someone hand-edits a live pod</button>
+  </div>
+  <div class="seg" id="gateSeg" aria-label="Admission gate">
+    <i>ADMISSION GATE</i>
+    <button data-gate="on" aria-pressed="true">On (recorded)</button>
+    <button data-gate="off" aria-pressed="false">Off (illustration)</button>
+  </div>
+</section>
+<p class="blurb" id="blurb"></p>
+
+<style>
+.ctrlwrap{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 6px;border-bottom:1px solid var(--line)}
+.ctrl{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.btns{display:flex;gap:8px}
+.btn{background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:8px 16px;font:600 14px var(--body)}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);color:#04202b;border-color:var(--accent)}
+.btn:disabled{opacity:.4;cursor:default}
+.steps{display:flex;gap:6px;overflow-x:auto;flex:1;min-width:240px;scrollbar-width:none;-ms-overflow-style:none;scroll-behavior:smooth}
+.steps::-webkit-scrollbar{display:none}
+.steps button{flex:0 0 auto;display:flex;gap:7px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:99px;padding:5px 12px 5px 6px;font:500 12.5px var(--body);color:var(--mute);white-space:nowrap}
+.steps button b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--line);font:600 11px var(--mono);color:var(--text)}
+.steps button[aria-current="step"]{color:var(--text);border-color:var(--accent)}
+.steps button[aria-current="step"] b{background:var(--accent);color:#04202b}
+.prog{height:3px;background:var(--line);border-radius:2px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--accent)}
+</style>
+<div class="ctrlwrap"><section class="ctrl">
+  <div class="btns">
+    <button class="btn" id="prev" aria-label="Previous step">← Back</button>
+    <button class="btn pri" id="play">▶ Play</button>
+    <button class="btn" id="next" aria-label="Next step">Next →</button>
+  </div>
+  <div class="steps" id="steps" aria-label="Steps"></div>
+</section>
+<div class="prog" aria-hidden="true"><i id="prog"></i></div></div>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:stretch}
+@media (max-width:920px){.stage{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.diagram{display:flex;flex-direction:column;gap:8px}
+.dscroll{overflow-x:auto}
+.dscroll svg{display:block;width:100%;min-width:0;height:auto}
+.node rect{fill:var(--panel2);stroke:var(--line2);stroke-width:1.5;transition:stroke .3s,fill .3s}
+.node .nt{fill:var(--text);font:600 12.5px var(--disp)}
+.node .ns{fill:var(--mute);font:400 10px var(--mono)}
+.node.hot rect{stroke:var(--accent)}
+.node.good rect{stroke:var(--good)}
+.node.warn rect{stroke:var(--warn)}
+.node.bad rect{stroke:var(--bad);fill:rgba(255,92,108,.1)}
+.node.dim{opacity:.4}
+.edge path{fill:none;stroke:var(--line2);stroke-width:1.6}
+.edge polygon{fill:var(--line2)}
+.edge text{fill:var(--mute);font:400 10.5px var(--mono)}
+#e_watch path{stroke-dasharray:4 4}
+.edge.info path{stroke:var(--accent)}.edge.info polygon{fill:var(--accent)}
+.edge.bad path{stroke:var(--bad)}.edge.bad polygon{fill:var(--bad)}.edge.bad text{fill:var(--bad)}
+.edge.ok path{stroke:var(--good)}.edge.ok polygon{fill:var(--good)}
+#e_deny line{stroke:var(--line2);stroke-width:2}
+#e_deny.bad line{stroke:var(--bad)}
+.pk{fill:#fff}.pk.info{fill:var(--accent)}.pk.bad{fill:var(--bad)}.pk.ok{fill:var(--good)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font:400 11.5px var(--mono);color:var(--mute)}
+.legend span::before{content:"";display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--c)}
+</style>
+<section class="stage">
+  <div class="card diagram">
+    <div class="dscroll">
+    <svg id="diagram" viewBox="0 0 720 320" role="img" aria-label="Architecture: operator and GitHub feed Argo CD, which sends changes to the Kubernetes API server. The API server asks the Kyverno webhook to review them before anything is saved to etcd and run on the data plane. A telemetry probe watches the data plane.">
+      <g id="e_kubectl" class="edge"><path d="M78 70 V30 H618 V66"/><polygon points="618,70 614,62 622,62"/><text x="348" y="24" text-anchor="middle">kubectl · edits the live cluster, skips Git</text></g>
+      <g id="e_push" class="edge"><path d="M142 98 H190"/><polygon points="194,98 186,94 186,102"/><text x="168" y="88" text-anchor="middle">git push</text></g>
+      <g id="e_pull" class="edge"><path d="M322 98 H370"/><polygon points="374,98 366,94 366,102"/><text x="348" y="88" text-anchor="middle">pull</text></g>
+      <g id="e_apply" class="edge"><path d="M502 88 H550"/><polygon points="554,88 546,84 546,92"/><text x="528" y="78" text-anchor="middle">apply</text></g>
+      <g id="e_watch" class="edge"><path d="M554 112 H506"/><polygon points="502,112 510,108 510,116"/><text x="528" y="128" text-anchor="middle">watch</text></g>
+      <g id="e_hook" class="edge"><path d="M618 126 V222"/><polygon points="618,226 614,218 622,218"/><text x="628" y="178">admission review</text></g>
+      <g id="e_allow" class="edge"><path d="M554 246 H506"/><polygon points="502,246 510,242 510,250"/><text x="528" y="237" text-anchor="middle">allow</text></g>
+      <g id="e_deny" class="edge"><path d="M554 268 H534"/><line x1="522" y1="262" x2="532" y2="274"/><line x1="532" y1="262" x2="522" y2="274"/><text x="528" y="291" text-anchor="middle">deny</text></g>
+      <g id="e_run" class="edge"><path d="M374 254 H326"/><polygon points="322,254 330,250 330,258"/><text x="348" y="244" text-anchor="middle">start pods</text></g>
+      <g id="e_probe" class="edge"><path d="M194 254 H146"/><polygon points="142,254 150,250 150,258"/><text x="168" y="244" text-anchor="middle">probe</text></g>
+
+      <g id="n_actor" class="node"><rect x="14" y="70" width="128" height="56" rx="9"/><text class="nt" x="78" y="94" text-anchor="middle">Operator / attacker</text><text class="ns" x="78" y="112" text-anchor="middle">git + kubectl</text></g>
+      <g id="n_github" class="node"><rect x="194" y="70" width="128" height="56" rx="9"/><text class="nt" x="258" y="94" text-anchor="middle">GitHub repo</text><text class="ns" x="258" y="112" text-anchor="middle">source of truth</text></g>
+      <g id="n_argo" class="node"><rect x="374" y="70" width="128" height="56" rx="9"/><text class="nt" x="438" y="94" text-anchor="middle">Argo CD</text><text class="ns" x="438" y="112" text-anchor="middle">sync + self-heal</text></g>
+      <g id="n_api" class="node"><rect x="554" y="70" width="128" height="56" rx="9"/><text class="nt" x="618" y="94" text-anchor="middle">kube-apiserver</text><text class="ns" x="618" y="112" text-anchor="middle">admission boundary</text></g>
+      <g id="n_kyv" class="node"><rect x="554" y="226" width="128" height="56" rx="9"/><text class="nt" x="618" y="250" text-anchor="middle">Kyverno webhook</text><text class="ns" x="618" y="268" text-anchor="middle" data-sub="kyv">disallow-root-user</text></g>
+      <g id="n_etcd" class="node"><rect x="374" y="226" width="128" height="56" rx="9"/><text class="nt" x="438" y="250" text-anchor="middle">etcd</text><text class="ns" x="438" y="268" text-anchor="middle">cluster state</text></g>
+      <g id="n_dp" class="node"><rect x="194" y="226" width="128" height="56" rx="9"/><text class="nt" x="258" y="250" text-anchor="middle">Data plane</text><text class="ns" x="258" y="268" text-anchor="middle" data-sub="dp">compliant-safe-pod</text></g>
+      <g id="n_probe" class="node"><rect x="14" y="226" width="128" height="56" rx="9"/><text class="nt" x="78" y="250" text-anchor="middle">Telemetry probe</text><text class="ns" x="78" y="268" text-anchor="middle">checks every 0.5 s</text></g>
+      <g id="packets"></g>
+    </svg>
+    </div>
+    <div class="legend"><span style="--c:var(--accent)">normal traffic</span><span style="--c:var(--bad)">attack path</span><span style="--c:var(--good)">healthy workload</span></div>
+  </div>
+
+  <style>
+  .narr{display:flex;flex-direction:column;gap:10px}
+  .nhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+  .stepno{font:500 12px var(--mono);color:var(--mute)}
+  .pills{display:flex;gap:6px}
+  .pill{font:500 12px var(--mono);padding:3px 9px;border-radius:99px;border:1px solid var(--line2);color:var(--mute);display:inline-flex;gap:6px;align-items:center}
+  .pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+  .pill.good{color:var(--good);border-color:rgba(63,220,154,.4)}
+  .pill.warn{color:var(--warn);border-color:rgba(255,181,71,.45)}
+  .narr h2{font:700 21px/1.2 var(--disp)}
+  .narr .txt{color:#c3cfdc}
+  .banner{display:none;background:rgba(255,181,71,.1);border:1px solid rgba(255,181,71,.45);color:var(--warn);border-radius:8px;padding:6px 10px;font:500 12px var(--mono)}
+  .banner.on{display:block}
+  pre{margin:0;background:#070b10;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:400 12px/1.55 var(--mono);color:#c9d6e3;white-space:pre-wrap;overflow-wrap:anywhere}
+  pre.cmd::before{content:"$ ";color:var(--accent)}
+  .lbl{font:500 11px var(--mono);color:var(--mute);letter-spacing:.05em;text-transform:uppercase}
+  .say{border-left:3px solid var(--accent);padding:4px 0 4px 12px;color:var(--text);font-style:italic}
+  </style>
+  <div class="card narr" aria-live="polite">
+    <div class="nhead"><span class="stepno" id="stepno"></span><span class="pills"><span class="pill" id="pSync"></span><span class="pill" id="pHealth"></span></span></div>
+    <div class="banner" id="banner">ILLUSTRATION · this is what the gate prevents, it was not run</div>
+    <h2 id="ttl"></h2>
+    <p class="txt" id="body"></p>
+    <div id="cmdBox"><p class="lbl">You run</p><div id="cmds"></div></div>
+    <div id="outBox"><p class="lbl" id="outLbl">The cluster says</p><pre id="out"></pre></div>
+    <p class="say" id="say"></p>
+  </div>
+</section>
+
+<style>
+.tl{display:flex;flex-direction:column;gap:8px}
+.tlhead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.tlhead h3{font:600 14px var(--disp);letter-spacing:.02em}
+.track{position:relative;height:26px;border-radius:6px;overflow:hidden;background:var(--panel2);border:1px solid var(--line)}
+.seg-b{position:absolute;top:0;bottom:0}
+.seg-b.good{background:rgba(63,220,154,.45)}.seg-b.warn{background:rgba(255,181,71,.5)}.seg-b.bad{background:rgba(255,92,108,.5)}
+.cursor{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.15);transition:left .6s ease}
+.axis{position:relative;height:16px;font:400 11px var(--mono);color:var(--mute)}
+.axis span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.axis span:first-child{transform:none}.axis span.end{transform:translateX(-100%)}
+.tl .legend span{--c:var(--good)}
+.tl .legend .w{--c:var(--warn)}.tl .legend .d{--c:var(--bad)}
+.tl.hide{display:none}
+</style>
+<section class="card tl" id="tl">
+  <div class="tlhead"><h3>Argo CD status over time (recorded, sampled about every 2.5 s)</h3><span class="stepno" id="cursorLbl"></span></div>
+  <div class="track" id="track"><div class="cursor" id="cursor"></div></div>
+  <div class="axis" id="axis"></div>
+  <div class="legend"><span>Synced · Healthy</span><span class="w">OutOfSync · Healthy</span><span class="d">Synced · Degraded</span></div>
+</section>
+
+
+<style>
+.runs{display:flex;flex-direction:column;gap:8px}
+.runs h3{font:600 14px var(--disp);letter-spacing:.02em}
+.runs .scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:420px;font:400 13px var(--mono)}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th{color:var(--mute);font-weight:500}
+tfoot td{color:var(--accent)}
+.runs p{color:var(--mute);font-size:13px;max-width:80ch}
+</style>
+<section class="card runs" id="runs" hidden>
+  <h3>Three drift runs, measured</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Run</th><th>Config restored (MTTR)</th><th>Back to Healthy</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>2.435 s</td><td>14.2 s</td></tr>
+      <tr><td>2</td><td>2.323 s</td><td>24.7 to 26.3 s</td></tr>
+      <tr><td>3</td><td>2.384 s</td><td>46.1 s</td></tr>
+    </tbody>
+    <tfoot><tr><td>Mean</td><td>2.381 s</td><td>varies</td></tr></tfoot>
+  </table></div>
+  <p>MTTR is the time until the live image matches Git again. Healthy takes longer because the container restarts, and Kubernetes slows repeated restarts of the same container (BackOff events were logged), so later runs recovered more slowly.</p>
+</section>
+
+<style>
+.foot{color:var(--mute);font-size:12.5px;max-width:90ch}
+.foot code{font:400 12px var(--mono);color:var(--text)}
+</style>
+<p class="foot">Source: <code>docs/evidence/</code> in the project repo (commit f1aae08): <code>RESULTS.md</code>, <code>drift-log-full-session.txt</code>, <code>scenario-b-operation-state.txt</code>, <code>availability-probe.txt</code>. Single-node Minikube, 3 drift runs and 1 attack run. The "gate off" view is an illustration and was not run.</p>
+
+</div>
+
+<script>
+(function(){
+var $=function(s,r){return (r||document).querySelector(s)};
+var REDUCE=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var EDGES=['e_kubectl','e_push','e_pull','e_apply','e_watch','e_hook','e_allow','e_deny','e_run','e_probe'];
+var NODES=['actor','github','argo','api','kyv','etcd','dp','probe'];
+var DEF_SUB={kyv:'disallow-root-user',dp:'compliant-safe-pod'};
+var KYMSG="admission webhook \"validate.kyverno.svc-fail\" denied the request:\n\nresource Pod/default/non-compliant-root-pod was blocked due to the following policies\n\ndisallow-root-user:\n  check-run-as-non-root: 'validation error: Security Violation: Running containers as the root user is strictly prohibited in this cluster!. rule check-run-as-non-root failed at path /spec/containers/0/securityContext/runAsNonRoot/'";
+
+var B_STEPS=[
+ {n:'Normal day',title:'Git and the cluster agree',at:2,time:'15:42:11',sync:'Synced',health:'Healthy',
+  body:'Git (commit 0edd387) declares one safe pod, and the cluster runs exactly that, so Argo CD shows Synced and Healthy. Kyverno stands at the API gate and Argo CD keeps watching Git.',
+  say:'This is the baseline. Git and the cluster say the same thing.',
+  edges:{e_pull:'info',e_watch:'info'},nodes:{}},
+ {n:'Push',title:'A bad actor pushes a root pod to Git',at:6,time:'about 15:42:18',sync:'Synced',health:'Healthy',
+  body:'With a stolen GitHub login (or as a careless insider), someone commits a pod manifest that asks for a privileged container and sets no non-root rule. Git is now the source of truth, and it is wrong.',
+  cmd:['cp malicious-exploit.yaml apps/root-pod.yaml','git add . && git commit -m "feat: attempt automated deployment" && git push origin main'],
+  out:'[main 7a9d9da] feat: attempt automated deployment\n 1 file changed, 10 insertions(+)\n create mode 100644 apps/root-pod.yaml',outLbl:'Git says',
+  say:'The attacker never touches the cluster. They only push to Git.',
+  edges:{e_push:'bad'},nodes:{actor:'bad',github:'warn'}},
+ {n:'Argo pulls',title:'Argo CD trusts Git and tries to deploy',at:8,time:'15:42:19',sync:'OutOfSync',health:'Healthy',
+  body:'Argo CD pulls the new commit, sees a pod that is not in the cluster, and flags OutOfSync. A plain GitOps pipeline would deploy it now. Here, every request to create a pod must first pass the API server’s admission gate.',
+  say:'A normal pipeline would just deploy it. Ours has one more checkpoint.',
+  edges:{e_pull:'bad',e_apply:'bad'},nodes:{github:'warn',argo:'warn'}},
+ {n:'Inspect',title:'Kyverno inspects the manifest',at:8.6,time:'15:42:19',sync:'OutOfSync',health:'Healthy',
+  body:'Before saving anything, the API server asks the Kyverno webhook to review the pod. The policy disallow-root-user requires securityContext.runAsNonRoot: true on every container. This pod does not have it.',
+  say:'The gate checks the manifest against policy before anything is created.',
+  edges:{e_apply:'bad',e_hook:'bad'},nodes:{api:'hot',kyv:'hot'}},
+ {n:'Denied',title:'DENIED at the API gate',at:9,time:'15:42:19',sync:'OutOfSync',health:'Healthy',
+  body:'Kyverno rejects the request and the API server sends the error back to Argo CD. The pod is never created: the denial happens at admission, before the request is saved to etcd, so cluster state and running workloads are not changed.',
+  out:KYMSG,outLbl:'The cluster says (recorded)',
+  say:'Blocked at the gate. Nothing reached the cluster database.',
+  edges:{e_hook:'bad',e_deny:'bad'},nodes:{api:'warn',kyv:'bad',etcd:'dim'}},
+ {n:'Retries',title:'Argo CD retries 5 times, then gives up',at:319,time:'15:42:19 to 15:47:30',sync:'OutOfSync',health:'Healthy',
+  body:'Argo CD keeps retrying the same sync and Kyverno denies it every time. The whole retry sequence took 5 min 11 s, then Argo stopped. The app stays OutOfSync because Git still holds the bad commit, and Healthy because nothing bad was deployed.',
+  out:'Operation started : 2026-12-08T15:42:19Z\nOperation finished: 2026-12-08T15:47:30Z  (retried 5 times)\ncore-application-pipeline   OutOfSync   Healthy',outLbl:'The cluster says (recorded)',
+  say:'It retried for about five minutes and stopped. The cluster never changed.',
+  edges:{e_apply:'bad',e_deny:'bad'},nodes:{argo:'warn',kyv:'bad',etcd:'dim'}},
+ {n:'Workloads',title:'Meanwhile the real workload never blinks',at:120,time:'during the retry window',sync:'OutOfSync',health:'Healthy',
+  body:'A probe sent an HTTP request to the untouched pod every 0.5 s while Kyverno was blocking and Argo was retrying: 240 requests, 240 answered. The attack stayed in the control plane and never reached the data plane.',
+  out:'samples=240 ok=240 availability=100.00%',outLbl:'Probe result (recorded)',
+  say:'Blocking the attack cost the running application nothing.',
+  edges:{e_probe:'ok',e_run:'ok'},nodes:{dp:'good',probe:'good'}},
+ {n:'Revert',title:'Revert the commit and the loop closes',at:535,time:'15:51:06',sync:'Synced',health:'Healthy',
+  body:'Removing the bad file from Git makes Git and the cluster agree again, and Argo CD returns to Synced and Healthy on its own.',
+  cmd:['git rm apps/root-pod.yaml && git commit -m "chore: flush demo artifacts" && git push origin main'],
+  out:'core-application-pipeline   Synced   Healthy',outLbl:'The cluster says (recorded)',
+  say:'Fix Git and the system settles back to normal by itself.',
+  edges:{e_push:'ok',e_pull:'ok'},nodes:{actor:'good',github:'good'}}
+];
+var B_ALT=B_STEPS.slice(0,3).concat([
+ {n:'No gate',title:'No gate: nobody inspects the manifest',at:8.6,time:'illustration',sync:'OutOfSync',health:'Healthy',
+  body:'With admission control off, the API server accepts whatever Argo CD sends. There is no policy check between Git and the cluster.',
+  say:'Imagine the gate is not there.',
+  edges:{e_apply:'bad',e_hook:'bad'},nodes:{api:'warn',kyv:'dim'},sub:{kyv:'policy OFF'}},
+ {n:'Admitted',title:'ADMITTED: a privileged root pod is created',at:9,time:'illustration',sync:'OutOfSync',health:'Healthy',
+  body:'The manifest is saved to etcd and the kubelet starts a privileged container running as root next to your safe pod. This is exactly what the Kyverno gate prevents.',
+  say:'Without the gate, the attacker’s pod is running inside the cluster.',
+  edges:{e_hook:'bad',e_allow:'bad',e_run:'bad'},nodes:{kyv:'dim',etcd:'bad',dp:'bad'},sub:{kyv:'policy OFF',dp:'safe pod + ROOT POD'}},
+ {n:'All green',title:'Argo CD reports Synced and Healthy',at:10,time:'illustration',sync:'Synced',health:'Healthy',
+  body:'The deployment “worked”, so the dashboards stay green while the root pod keeps running. This is why the check has to happen at the gate, before the pod exists.',
+  say:'Everything looks fine, and that is the problem.',
+  edges:{},nodes:{argo:'warn',dp:'bad'},sub:{kyv:'policy OFF',dp:'safe pod + ROOT POD'}}
+]);
+var A_STEPS=[
+ {n:'Normal day',title:'Git and the cluster agree',at:1,time:'15:28:00',sync:'Synced',health:'Healthy',
+  body:'Git says compliant-safe-pod runs nginxinc/nginx-unprivileged:stable-alpine and the live pod matches, so Argo CD shows Synced and Healthy. Self-heal and prune are switched on.',
+  say:'Same baseline. Argo CD is watching the live pod.',
+  edges:{e_pull:'info',e_watch:'info'},nodes:{}},
+ {n:'Hand edit',title:'Someone edits the live pod by hand',at:2.9,time:'about 15:28:03',sync:'Synced',health:'Healthy',
+  body:'An operator (or an attacker with cluster access) changes the running pod directly. Git is bypassed completely. The admission gate lets it through because the pod still has runAsNonRoot set, so the root-user rule has nothing to object to.',
+  cmd:['kubectl set image pod/compliant-safe-pod safe-nginx=nginx:latest'],
+  out:'pod/compliant-safe-pod image updated',outLbl:'The cluster says',
+  say:'This is configuration drift: the live pod no longer matches Git.',
+  edges:{e_kubectl:'bad',e_hook:'bad',e_allow:'bad',e_run:'bad'},nodes:{actor:'bad',dp:'warn'}},
+ {n:'Detected',title:'Argo CD notices the difference',at:3.19,time:'15:28:03',sync:'OutOfSync',health:'Healthy',
+  body:'Argo CD compares the desired state in Git with the actual state in the cluster. The image differs, so the app flips to OutOfSync. No refresh command was used here: Argo noticed on its own.',
+  say:'It noticed by itself. Nobody pressed a button.',
+  edges:{e_watch:'info',e_pull:'info'},nodes:{argo:'warn',dp:'warn'}},
+ {n:'Self-heal',title:'Self-heal re-applies the Git version',at:4.7,time:'15:28:04',sync:'Synced',health:'Degraded',
+  body:'With selfHeal on, Argo CD applies the Git manifest again without a human. A timer from the edit until the pod showed the Git image again read 2.435 s, 2.323 s and 2.384 s over three runs, a mean of 2.38 s.',
+  out:'MTTR: 2.435224274 s\nMTTR: 2.323300475 s\nMTTR: 2.384379566 s',outLbl:'Timer output (recorded, runs 1 to 3)',
+  say:'About two and a half seconds from tampering to the config being restored.',
+  edges:{e_apply:'info',e_hook:'info',e_allow:'ok',e_run:'ok'},nodes:{argo:'hot',api:'hot',kyv:'hot',etcd:'good',dp:'warn'}},
+ {n:'Restart',title:'The container restarts and health returns',at:17.38,time:'15:28:17',sync:'Synced',health:'Healthy',
+  body:'Kubernetes restarts the container with the restored image. Until it is ready the app shows Degraded. In run 1 that took 14 s. Later runs took about 25 s and 46 s, because the kubelet slows repeated restarts of the same container.',
+  out:'15:28:03.186  OutOfSync  Healthy\n15:28:04.699  Synced     Degraded\n15:28:17.383  Synced     Healthy',outLbl:'Status log (recorded, run 1)',
+  say:'Config restored in seconds. Full health follows once the container restarts.',
+  edges:{e_probe:'ok',e_run:'ok'},nodes:{dp:'good',probe:'good'}}
+];
+var SC={
+ B:{blurb:'The story: a bad actor with Git access commits a privileged root pod. Watch it travel from Git to the API gate and stop there.',
+    span:542,t0:'15:42:11',t1:'15:51:13',
+    segs:[{a:0,b:8,c:'good'},{a:8,b:535,c:'warn'},{a:535,b:542,c:'good'}],
+    marks:[{at:319,l:'retries end',al:'m'},{at:535,l:'reverted',al:'e'}]},
+ A:{blurb:'The story: someone changes a live pod directly, skipping Git. Watch Argo CD notice and put it back.',
+    span:20,t0:'15:28:00',t1:'15:28:20',
+    segs:[{a:0,b:3.19,c:'good'},{a:3.19,b:4.7,c:'warn'},{a:4.7,b:17.38,c:'bad'},{a:17.38,b:20,c:'good'}],marks:[]}
+};
+SC.B.steps=B_STEPS;SC.B.alt=B_ALT;SC.A.steps=A_STEPS;
+
+var sc='B',idx=0,gateOn=true,timer=null,pkts=[],raf=0;
+function steps(){return (sc==='B'&&!gateOn)?SC.B.alt:SC[sc].steps}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+
+function buildStrip(){
+  var s=SC[sc],tr=$('#track');
+  Array.prototype.slice.call(tr.querySelectorAll('.seg-b')).forEach(function(n){n.remove()});
+  s.segs.forEach(function(g){var d=el('div','seg-b '+g.c);d.style.left=(g.a/s.span*100)+'%';d.style.width=((g.b-g.a)/s.span*100)+'%';tr.insertBefore(d,$('#cursor'))});
+  var ax=$('#axis');ax.textContent='';
+  var a=el('span',null,s.t0);a.style.left='0';ax.appendChild(a);
+  s.marks.forEach(function(m){var x=el('span',null,m.l);x.style.left=(m.at/s.span*100)+'%';if(m.al==='e')x.className='end',x.style.left='100%';if(m.al==='s')x.style.transform='translateX(-10%)';ax.appendChild(x)});
+  var z=el('span','end',s.t1);z.style.left='100%';if(!s.marks.some(function(m){return m.al==='e'}))ax.appendChild(z);
+}
+function pillSet(p,txt,good){p.textContent=txt;p.className='pill '+(good?'good':'warn')}
+
+function packets(map){
+  var g=$('#packets');g.textContent='';pkts=[];
+  if(REDUCE)return;
+  Object.keys(map).forEach(function(id){
+    var path=$('#'+id+' path');if(!path||!map[id])return;
+    var c=document.createElementNS('http://www.w3.org/2000/svg','circle');c.setAttribute('r','3.6');c.setAttribute('class','pk '+map[id]);g.appendChild(c);
+    pkts.push({c:c,p:path,len:path.getTotalLength(),dur:1700});
+  });
+}
+function loop(t){
+  pkts.forEach(function(k){var f=(t%k.dur)/k.dur;var pt=k.p.getPointAtLength(f*k.len);k.c.setAttribute('cx',pt.x);k.c.setAttribute('cy',pt.y)});
+  raf=requestAnimationFrame(loop);
+}
+
+function render(){
+  var S=steps(),st=S[idx],s=SC[sc],ill=(sc==='B'&&!gateOn);
+  $('#stepno').textContent='Step '+(idx+1)+' of '+S.length+(st.time?' · '+st.time:'');
+  $('#ttl').textContent=st.title;$('#body').textContent=st.body;$('#say').textContent=st.say;
+  pillSet($('#pSync'),'Argo: '+st.sync,st.sync==='Synced');pillSet($('#pHealth'),st.health,st.health==='Healthy');
+  $('#banner').className='banner'+(ill?' on':'');
+  var cb=$('#cmds');cb.textContent='';
+  (st.cmd||[]).forEach(function(c){var p=el('pre','cmd',c);p.style.marginBottom='6px';cb.appendChild(p)});
+  $('#cmdBox').hidden=!st.cmd;
+  $('#outBox').hidden=!st.out;if(st.out){$('#out').textContent=st.out;$('#outLbl').textContent=st.outLbl||'The cluster says'}
+  NODES.forEach(function(id){$('#n_'+id).setAttribute('class','node '+((st.nodes&&st.nodes[id])||''))});
+  Object.keys(DEF_SUB).forEach(function(k){var t=$('[data-sub="'+k+'"]');t.textContent=(st.sub&&st.sub[k])||DEF_SUB[k]});
+  EDGES.forEach(function(id){$('#'+id).setAttribute('class','edge '+((st.edges&&st.edges[id])||''))});
+  packets(st.edges||{});
+  $('#tl').className='card tl'+(ill?' hide':'');
+  $('#cursor').style.left=Math.min(100,st.at/s.span*100)+'%';
+  $('#cursorLbl').textContent='replay cursor: '+st.time;
+  $('#runs').hidden=(sc!=='A');
+  $('#gateSeg').style.display=(sc==='B')?'':'none';
+  $('#blurb').textContent=ill?'The same attack with the admission gate switched off. This is an illustration of what Kyverno prevents, not a recording.':s.blurb;
+  var sb=$('#steps');sb.textContent='';
+  S.forEach(function(x,i){var b=el('button');b.type='button';var n=el('b',null,String(i+1));b.appendChild(n);b.appendChild(document.createTextNode(x.n));if(i===idx)b.setAttribute('aria-current','step');b.addEventListener('click',function(){stop();go(i)});sb.appendChild(b)});
+  var cur=sb.querySelector('[aria-current]');if(cur&&cur.scrollIntoView){try{sb.scrollTo({left:cur.offsetLeft-40,behavior:'smooth'})}catch(e){}}
+  $('#prev').disabled=idx===0;$('#next').disabled=idx===S.length-1;
+  $('#prog').style.width=((idx+1)/S.length*100)+'%';
+}
+function go(i){var n=steps().length;idx=Math.max(0,Math.min(n-1,i));render()}
+function stop(){if(timer){clearInterval(timer);timer=null}$('#play').textContent='▶ Play'}
+function play(){
+  if(timer){stop();return}
+  if(idx>=steps().length-1)idx=0,render();
+  $('#play').textContent='❚❚ Pause';
+  timer=setInterval(function(){if(idx>=steps().length-1){stop();return}go(idx+1)},6500);
+}
+function setSc(k){sc=k;idx=0;stop();document.querySelectorAll('.tabs button').forEach(function(b){b.setAttribute('aria-selected',b.dataset.sc===k)});buildStrip();render()}
+
+document.querySelectorAll('.tabs button').forEach(function(b){b.addEventListener('click',function(){setSc(b.dataset.sc)})});
+document.querySelectorAll('#gateSeg button').forEach(function(b){b.addEventListener('click',function(){
+  gateOn=b.dataset.gate==='on';document.querySelectorAll('#gateSeg button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});
+  stop();idx=Math.min(idx,steps().length-1);render()})});
+$('#prev').addEventListener('click',function(){stop();go(idx-1)});
+$('#next').addEventListener('click',function(){stop();go(idx+1)});
+$('#play').addEventListener('click',play);
+document.addEventListener('keydown',function(e){
+  if(e.key==='ArrowRight'){stop();go(idx+1)}else if(e.key==='ArrowLeft'){stop();go(idx-1)}
+});
+$('#steps').addEventListener('wheel',function(e){if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){this.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false});
+buildStrip();render();
+if(!REDUCE)raf=requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
