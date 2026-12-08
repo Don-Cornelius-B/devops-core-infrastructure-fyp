@@ -1,0 +1,32 @@
+# Kyverno ClusterPolicy used in the AutoGuard-Loop demo.
+# Exported from the live cluster (kubectl get clusterpolicy disallow-root-user -o yaml)
+# with runtime fields (status, uid, resourceVersion, last-applied annotation) removed.
+# NOTE: this folder is outside apps/, so Argo CD does not manage it; apply it manually:
+#   kubectl apply -f policies/disallow-root-user.yaml
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-root-user
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+  - name: check-run-as-non-root
+    match:
+      any:
+      - resources:
+          kinds:
+          - Pod
+    exclude:
+      any:
+      - resources:
+          namespaces:
+          - argocd
+    validate:
+      message: "Security Violation: Running containers as the root user is strictly prohibited in this cluster!"
+      pattern:
+        spec:
+          containers:
+          - name: "*"
+            securityContext:
+              runAsNonRoot: true
