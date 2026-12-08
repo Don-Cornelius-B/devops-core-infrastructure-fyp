@@ -1,0 +1,20 @@
+Co-tenant availability probe during Scenario B (Kyverno rejection + Argo retry window)
+Target: pod/compliant-safe-pod (untouched during Scenario B), HTTP on port 8080 via kubectl port-forward
+Interval: 0.5 s sleep between probes (plus curl time), 240 probes, curl --max-time 0.4
+Run during the retry window (retry window 15:42:19 - 15:47:30 WSL time); exact probe start time was not logged.
+
+Terminal output (pasted by the user, 2026-12-08):
+samples=240 ok=240 availability=100.00%
+
+Script used:
+cd ~
+kubectl port-forward pod/compliant-safe-pod 8080:8080 >/dev/null 2>&1 &
+PF=$!; sleep 2
+ok=0; total=0
+for i in $(seq 1 240); do
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 0.4 localhost:8080)
+  total=$((total+1)); [ "$code" = "200" ] && ok=$((ok+1))
+  sleep 0.5
+done
+kill $PF
+echo "samples=$total ok=$ok availability=$(echo "scale=2; 100*$ok/$total" | bc)%"

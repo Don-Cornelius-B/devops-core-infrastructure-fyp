@@ -1,0 +1,195 @@
+Name:         core-application-pipeline
+Namespace:    argocd
+Labels:       <none>
+Annotations:  argocd.argoproj.io/refresh: normal
+API Version:  argoproj.io/v1alpha1
+Kind:         Application
+Metadata:
+  Creation Timestamp:  2026-06-24T16:07:17Z
+  Generation:          560
+  Resource Version:    179078
+  UID:                 f8287d41-91c0-4ddc-8a55-5bcfe3498200
+Spec:
+  Destination:
+    Namespace:  default
+    Server:     https://kubernetes.default.svc
+  Project:      default
+  Source:
+    Path:             apps
+    Repo URL:         https://github.com/Don-Cornelius-B/devops-core-infrastructure-fyp.git
+    Target Revision:  HEAD
+  Sync Policy:
+    Automated:
+      Prune:      true
+      Self Heal:  true
+Status:
+  Controller Namespace:  argocd
+  Health:
+    Last Transition Time:  2026-12-08T15:36:50Z
+    Status:                Healthy
+  History:
+    Deploy Started At:  2026-06-24T16:10:38Z
+    Deployed At:        2026-06-24T16:10:38Z
+    Id:                 0
+    Initiated By:
+      Automated:  true
+    Revision:     3f9439ac3913a3393c7d11a3f9c8529b2cd0288f
+    Source:
+      Path:             apps
+      Repo URL:         https://github.com/Don-Cornelius-B/devops-core-infrastructure-fyp.git
+      Target Revision:  HEAD
+    Deploy Started At:  2026-06-26T14:56:41Z
+    Deployed At:        2026-06-26T14:56:41Z
+    Id:                 1
+    Initiated By:
+      Automated:  true
+    Revision:     83f17a8ebdfa9eba47e9b80eca488990ae1852cf
+    Source:
+      Path:             apps
+      Repo URL:         https://github.com/Don-Cornelius-B/devops-core-infrastructure-fyp.git
+      Target Revision:  HEAD
+    Deploy Started At:  2026-06-27T05:53:36Z
+    Deployed At:        2026-06-27T05:53:37Z
+    Id:                 2
+    Initiated By:
+      Automated:  true
+    Revision:     53fd4a094658f9ff3772662afff13f6b42ff410c
+    Source:
+      Path:             apps
+      Repo URL:         https://github.com/Don-Cornelius-B/devops-core-infrastructure-fyp.git
+      Target Revision:  HEAD
+    Deploy Started At:  2026-07-02T04:32:48Z
+    Deployed At:        2026-07-02T04:32:48Z
+    Id:                 3
+    Initiated By:
+      Automated:  true
+    Revision:     277565e7be76c3f72d009a836074e14f82a240bd
+    Source:
+      Path:             apps
+      Repo URL:         https://github.com/Don-Cornelius-B/devops-core-infrastructure-fyp.git
+      Target Revision:  HEAD
+    Deploy Started At:  2026-08-18T19:17:48Z
+    Deployed At:        2026-08-18T19:17:48Z
+    Id:                 4
+    Initiated By:
+      Automated:  true
+    Revision:     05336e3512384da32b3d3a3cff2a285871e679de
+    Source:
+      Path:             apps
+      Repo URL:         https://github.com/Don-Cornelius-B/devops-core-infrastructure-fyp.git
+      Target Revision:  HEAD
+    Deploy Started At:  2026-12-08T15:28:03Z
+    Deployed At:        2026-12-08T15:28:04Z
+    Id:                 5
+    Initiated By:
+      Automated:  true
+    Revision:     0edd387063eb8eaf300a2e7d02af626edd1c2fd9
+    Source:
+      Path:             apps
+      Repo URL:         https://github.com/Don-Cornelius-B/devops-core-infrastructure-fyp.git
+      Target Revision:  HEAD
+  Operation State:
+    Finished At:  2026-12-08T15:36:05Z
+    Message:      successfully synced (all tasks run)
+    Operation:
+      Initiated By:
+        Automated:  true
+      Retry:
+        Limit:  5
+      Sync:
+        Auto Heal Attempts Count:  3
+        Prune:                     true
+        Resources:
+          Kind:    Pod
+          Name:    compliant-safe-pod
+        Revision:  0edd387063eb8eaf300a2e7d02af626edd1c2fd9
+        Source:
+          Path:             apps
+          Repo URL:         https://github.com/Don-Cornelius-B/devops-core-infrastructure-fyp.git
+          Target Revision:  HEAD
+    Phase:                  Succeeded
+    Started At:             2026-12-08T15:36:04Z
+    Sync Result:
+      Resources:
+        Group:       
+        Hook Phase:  Running
+        Images:
+          nginxinc/nginx-unprivileged:stable-alpine
+        Kind:        Pod
+        Message:     pod/compliant-safe-pod configured
+        Name:        compliant-safe-pod
+        Namespace:   default
+        Status:      Synced
+        Sync Phase:  Sync
+        Version:     v1
+      Revision:      0edd387063eb8eaf300a2e7d02af626edd1c2fd9
+      Source:
+        Path:              apps
+        Repo URL:          https://github.com/Don-Cornelius-B/devops-core-infrastructure-fyp.git
+        Target Revision:   HEAD
+  Reconciled At:           2026-12-08T15:39:42Z
+  Resource Health Source:  appTree
+  Resources:
+    Kind:       Pod
+    Name:       compliant-safe-pod
+    Namespace:  default
+    Status:     Synced
+    Version:    v1
+  Source Hydrator:
+  Source Type:  Directory
+  Summary:
+    Images:
+      nginxinc/nginx-unprivileged:stable-alpine
+  Sync:
+    Compared To:
+      Destination:
+        Namespace:  default
+        Server:     https://kubernetes.default.svc
+      Source:
+        Path:             apps
+        Repo URL:         https://github.com/Don-Cornelius-B/devops-core-infrastructure-fyp.git
+        Target Revision:  HEAD
+    Revision:             0edd387063eb8eaf300a2e7d02af626edd1c2fd9
+    Status:               Synced
+Events:
+  Type     Reason              Age   From                           Message
+  ----     ------              ----  ----                           -------
+  Normal   OperationStarted    111d  argocd-application-controller  Initiated automated sync to '05336e3512384da32b3d3a3cff2a285871e679de'
+  Normal   ResourceUpdated     111d  argocd-application-controller  Updated sync status: Synced -> OutOfSync
+  Normal   OperationCompleted  111d  argocd-application-controller  Sync operation to 05336e3512384da32b3d3a3cff2a285871e679de succeeded
+  Normal   OperationStarted    111d  argocd-application-controller  Initiated automated sync to '05336e3512384da32b3d3a3cff2a285871e679de'
+  Normal   ResourceUpdated     111d  argocd-application-controller  Updated sync status: OutOfSync -> Synced
+  Normal   OperationCompleted  111d  argocd-application-controller  Partial sync operation to 05336e3512384da32b3d3a3cff2a285871e679de succeeded
+  Normal   ResourceUpdated     111d  argocd-application-controller  Updated health status: Healthy -> Degraded
+  Normal   ResourceUpdated     111d  argocd-application-controller  Updated health status: Degraded -> Healthy
+  Normal   OperationStarted    111d  argocd-application-controller  Initiated automated sync to '9f0582faa8972a8331a8f5612c888526a10e0aab'
+  Normal   ResourceUpdated     111d  argocd-application-controller  Updated sync status: Synced -> OutOfSync
+  Warning  OperationCompleted  111d  argocd-application-controller  Sync operation to 9f0582faa8972a8331a8f5612c888526a10e0aab failed: one or more synchronization tasks completed unsuccessfully, reason: admission webhook "validate.kyverno.svc-fail" denied the request: 
+
+resource Pod/default/non-compliant-root-pod was blocked due to the following policies 
+
+disallow-root-user:
+  check-run-as-non-root: 'validation error: Security Violation: Running containers
+    as the root user is strictly prohibited in this cluster!. rule check-run-as-non-root
+    failed at path /spec/containers/0/securityContext/runAsNonRoot/' (retried 5 times).
+  Normal  ResourceUpdated     111d   argocd-application-controller  Updated sync status: OutOfSync -> Synced
+  Normal  OperationStarted    14m    argocd-application-controller  Initiated automated sync to '0edd387063eb8eaf300a2e7d02af626edd1c2fd9'
+  Normal  ResourceUpdated     14m    argocd-application-controller  Updated sync status: Synced -> OutOfSync
+  Normal  ResourceUpdated     14m    argocd-application-controller  Updated health status: Healthy -> Degraded
+  Normal  OperationCompleted  14m    argocd-application-controller  Sync operation to 0edd387063eb8eaf300a2e7d02af626edd1c2fd9 succeeded
+  Normal  OperationStarted    14m    argocd-application-controller  Initiated automated sync to '0edd387063eb8eaf300a2e7d02af626edd1c2fd9'
+  Normal  ResourceUpdated     14m    argocd-application-controller  Updated sync status: OutOfSync -> Synced
+  Normal  OperationCompleted  14m    argocd-application-controller  Partial sync operation to 0edd387063eb8eaf300a2e7d02af626edd1c2fd9 succeeded
+  Normal  ResourceUpdated     14m    argocd-application-controller  Updated health status: Degraded -> Healthy
+  Normal  OperationStarted    9m58s  argocd-application-controller  Initiated automated sync to '0edd387063eb8eaf300a2e7d02af626edd1c2fd9'
+  Normal  ResourceUpdated     9m58s  argocd-application-controller  Updated sync status: Synced -> OutOfSync
+  Normal  OperationCompleted  9m57s  argocd-application-controller  Partial sync operation to 0edd387063eb8eaf300a2e7d02af626edd1c2fd9 succeeded
+  Normal  ResourceUpdated     9m57s  argocd-application-controller  Updated sync status: OutOfSync -> Synced
+  Normal  ResourceUpdated     9m56s  argocd-application-controller  Updated health status: Healthy -> Degraded
+  Normal  ResourceUpdated     9m31s  argocd-application-controller  Updated health status: Degraded -> Healthy
+  Normal  OperationStarted    6m14s  argocd-application-controller  Initiated automated sync to '0edd387063eb8eaf300a2e7d02af626edd1c2fd9'
+  Normal  ResourceUpdated     6m14s  argocd-application-controller  Updated sync status: Synced -> OutOfSync
+  Normal  OperationCompleted  6m13s  argocd-application-controller  Partial sync operation to 0edd387063eb8eaf300a2e7d02af626edd1c2fd9 succeeded
+  Normal  ResourceUpdated     6m13s  argocd-application-controller  Updated sync status: OutOfSync -> Synced
+  Normal  ResourceUpdated     6m12s  argocd-application-controller  Updated health status: Healthy -> Degraded
+  Normal  ResourceUpdated     5m28s  argocd-application-controller  Updated health status: Degraded -> Healthy

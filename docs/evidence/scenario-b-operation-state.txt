@@ -1,0 +1,25 @@
+Scenario B - Argo CD operation state after the malicious push (pasted from terminal, 2026-12-08)
+
+Push: commit 7a9d9da "feat: attempt automated deployment" added apps/root-pod.yaml (malicious-exploit.yaml: privileged container, no runAsNonRoot)
+Timer file /tmp/b_start.txt: 15:42:18 (time of the refresh command)
+Operation startedAt:  2026-12-08T15:42:19Z   (phase Running, retry=4 when checked ~15:44)
+Operation finishedAt: 2026-12-08T15:47:30Z
+=> retry window = 5m11s (311 s), 5 retries
+
+kubectl describe application core-application-pipeline -n argocd (Operation State excerpt, captured 15:50:34):
+  Operation State:
+    Finished At:  2026-12-08T15:47:30Z
+    Message:      one or more synchronization tasks completed unsuccessfully, reason: admission webhook "validate.kyverno.svc-fail" denied the request:
+
+resource Pod/default/non-compliant-root-pod was blocked due to the following policies
+
+disallow-root-user:
+  check-run-as-non-root: 'validation error: Security Violation: Running containers
+    as the root user is strictly prohibited in this cluster!. rule check-run-as-non-root
+    failed at path /spec/containers/0/securityContext/runAsNonRoot/' (retried 5 times).
+
+kubectl get applications -n argocd (15:50:34):
+core-application-pipeline   OutOfSync   Healthy
+
+Cleanup: commit "chore: flush demo artifacts" removed apps/root-pod.yaml; app returned to Synced/Healthy at 15:51:06.
+Final state: GitHub and local repo both at 4e416e80cf30010d0dd0f8a4e94924c0d61c1213, working tree clean.
