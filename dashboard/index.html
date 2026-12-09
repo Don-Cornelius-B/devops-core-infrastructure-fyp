@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoGuard-Loop · Live Demo Console</title>
+<style>
+:root{--bg:#0a0e13;--panel:#111823;--panel2:#0b1118;--line:#1f2a38;--line2:#33435a;--text:#dbe4ee;--mute:#8aa0b6;--accent:#52d1ff;--good:#3fdc9a;--warn:#ffb547;--bad:#ff5c6c;
+--mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;--sans:system-ui,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans)}
+body{display:flex;flex-direction:column;padding:10px 12px 12px;gap:10px;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* header */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;justify-content:space-between}
+.brand{display:flex;flex-direction:column}
+.brand b{font-size:17px;letter-spacing:.01em}
+.brand span{font:12px var(--mono);color:var(--mute)}
+.mode{font:600 12px var(--mono);padding:4px 10px;border-radius:99px;border:1px solid var(--line2)}
+.mode.live{color:var(--good);border-color:rgba(63,220,154,.5)}
+.mode.mock{color:#1a1200;background:var(--warn);border-color:var(--warn)}
+.mode.off{color:var(--bad);border-color:rgba(255,92,108,.5)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:7px 14px;font-weight:600}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.atk{border-color:rgba(255,92,108,.6);color:#ffd5d9}
+.btn.stop{border-color:rgba(255,181,71,.6);color:var(--warn)}
+.errbar{display:none;background:rgba(255,92,108,.12);border:1px solid rgba(255,92,108,.5);color:#ffc6cb;border-radius:8px;padding:6px 10px;font:12px var(--mono)}
+.errbar.on{display:block}
+
+/* pace + narration */
+.seg{display:inline-flex;align-items:center;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:3px}
+.seg i{font:600 11px var(--mono);color:var(--mute);padding:0 8px;font-style:normal}
+.seg button{background:none;border:0;border-radius:6px;padding:5px 11px;color:var(--mute);font-weight:600}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+.narr{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:8px 12px}
+.nstep{font:600 12px var(--mono);color:var(--accent);white-space:nowrap}
+.ntext{flex:1;font-size:15px;line-height:1.4}
+.btn.pri{background:var(--accent);color:#04202b;border-color:var(--accent)}
+.narr.wait .btn.pri{box-shadow:0 0 0 3px rgba(82,209,255,.3)}
+/* 2 x 4 grid: terminals at both ends, comparisons in the middle, one wide log under each side */
+.grid{flex:1;min-height:0;display:grid;gap:10px;
+ grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr);
+ grid-template-rows:minmax(0,1.7fr) minmax(0,.8fr)}
+#cmdL{grid-column:1;grid-row:1}
+#cmpL{grid-column:2;grid-row:1}
+#cmpR{grid-column:3;grid-row:1}
+#cmdR{grid-column:4;grid-row:1}
+#logL{grid-column:1 / 3;grid-row:2}
+#logR{grid-column:3 / 5;grid-row:2}
+@media (max-width:1000px){body{overflow:auto}.grid{display:flex;flex-direction:column}.grid>*{min-height:260px}}
+
+/* terminal panes */
+.term{display:flex;flex-direction:column;min-height:0;background:#070b10;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.th{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);font:600 12px var(--mono);color:var(--mute)}
+.th i{font-style:normal;font-weight:400}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line2);margin-right:6px}
+.dot.run{background:var(--warn)}
+.out{flex:1;min-height:0;overflow-y:auto;padding:8px 10px;font:12px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.out .cmd{color:var(--accent);margin-top:6px}
+.out .cmd::before{content:"$ "}
+.out .err{color:var(--warn)}
+.out .end{color:var(--mute);font-size:11px}
+.out .lv-good{color:var(--good)}.out .lv-bad{color:var(--bad)}.out .lv-warn{color:var(--warn)}.out .lv-info{color:#c3cfdc}
+.out .ts{color:var(--mute);margin-right:8px}
+.inrow{display:flex;gap:6px;align-items:center;padding:6px 10px;border-top:1px solid var(--line);background:var(--panel2);font:12.5px var(--mono)}
+.inrow span{color:var(--accent)}
+.inrow input{flex:1;background:none;border:0;color:var(--text);font:inherit;outline:none}
+
+/* comparison boxes */
+.cmp{display:flex;flex-direction:column;gap:7px;min-height:0;overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.cmp.vanilla{border-top:3px solid #7f8da0}
+.cmp.guard{border-top:3px solid var(--accent)}
+.cmp h2{margin:0;font-size:15px}
+.cmp .sub{font:11.5px var(--mono);color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font:11px var(--mono);padding:2px 8px;border-radius:99px;border:1px solid var(--line2);color:var(--mute)}
+.chip.on{color:var(--good);border-color:rgba(63,220,154,.45)}
+.chip.offc{color:#ff9aa4;border-color:rgba(255,92,108,.45)}
+.verdict{border-radius:8px;padding:8px 10px;border:1px solid var(--line2);background:var(--panel2)}
+.verdict b{display:block;font-size:16px;letter-spacing:.01em}
+.verdict small{font:11.5px var(--mono);color:var(--mute)}
+.verdict.good{border-color:rgba(63,220,154,.6);background:rgba(63,220,154,.09)}.verdict.good b{color:var(--good)}
+.verdict.bad{border-color:rgba(255,92,108,.65);background:rgba(255,92,108,.11)}.verdict.bad b{color:var(--bad)}
+.verdict.warn{border-color:rgba(255,181,71,.6);background:rgba(255,181,71,.09)}.verdict.warn b{color:var(--warn)}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{font:600 12px var(--mono);padding:2px 9px;border-radius:99px;border:1px solid var(--line2);color:var(--mute)}
+.pill.good{color:var(--good);border-color:rgba(63,220,154,.45)}.pill.warn{color:var(--warn);border-color:rgba(255,181,71,.5)}.pill.bad{color:var(--bad);border-color:rgba(255,92,108,.5)}
+table{border-collapse:collapse;width:100%;font:11.5px var(--mono)}
+th,td{text-align:left;padding:3px 6px;border-bottom:1px solid var(--line);font-weight:400;overflow-wrap:anywhere}
+th{color:var(--mute)}
+td.flag{font-weight:600;white-space:nowrap}
+td.flag.bad{color:var(--bad)}td.flag.good{color:var(--good)}
+.facts{margin-top:auto;border-top:1px solid var(--line);padding-top:6px}
+.fact{display:flex;gap:8px;font-size:12px;padding:1px 0;color:#c3cfdc}
+.fact i{font-style:normal;font-weight:700;width:14px}
+.fact i.y{color:var(--good)}.fact i.n{color:var(--bad)}
+.note{font:10.5px var(--mono);color:var(--mute)}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="brand"><b>AutoGuard-Loop · Live Demo Console</b><span>same attack, two systems: existing GitOps vs. self-healing + admission control</span></div>
+  <span class="mode off" id="mode">connecting…</span>
+  <div class="btns">
+    <span class="seg" id="pace" role="group" aria-label="Pace"><i>PACE</i><button data-p="slow" aria-pressed="true">Slow</button><button data-p="manual" aria-pressed="false">Manual</button><button data-p="fast" aria-pressed="false">Fast</button></span>
+    <button class="btn" id="bReset" data-s="reset">Reset both</button>
+    <button class="btn atk" id="bTamper" data-s="tamper">Attack A · hand-tamper a pod</button>
+    <button class="btn atk" id="bPush" data-s="push">Attack B · push a root pod</button>
+    <button class="btn stop" id="bStop">Stop</button>
+  </div>
+</div>
+<div class="narr" id="narr"><span class="nstep" id="nstep">ready</span><span class="ntext" id="ntext">Pick an attack above. Each step is explained here before it runs.</span><button class="btn pri" id="bNext" disabled>Next ▶</button></div>
+<div class="errbar" id="err"></div>
+
+<div class="grid">
+  <section class="term" id="cmdL"><div class="th"><span><span class="dot"></span>Terminal · existing system <i>(namespace vanilla)</i></span><span id="busyL"></span></div><div class="out"></div><form class="inrow"><span>$</span><input autocomplete="off" spellcheck="false" placeholder="type a command, Enter to run"></form></section>
+
+  <section class="cmp vanilla" id="cmpL">
+    <div><h2>Existing practice</h2><div class="sub">plain GitOps · representative baseline</div></div>
+    <div class="chips"><span class="chip on">GitOps</span><span class="chip offc">self-heal OFF</span><span class="chip offc">admission policy NONE</span></div>
+    <div class="verdict" data-v><b>—</b><small>waiting…</small></div>
+    <div class="pills" data-pills></div>
+    <table><thead><tr><th>pod</th><th>image</th><th></th></tr></thead><tbody data-pods></tbody></table>
+    <div class="facts">
+      <div class="fact"><i class="n">✗</i>checks a pod before it is created</div>
+      <div class="fact"><i class="n">✗</i>reverts hand-edits to the live cluster</div>
+      <div class="fact"><i class="n">✗</i>stops a bad commit from running</div>
+    </div>
+  </section>
+
+  <section class="cmp guard" id="cmpR">
+    <div><h2>AutoGuard-Loop</h2><div class="sub">GitOps + self-heal + Kyverno admission gate</div></div>
+    <div class="chips"><span class="chip on">GitOps</span><span class="chip on">self-heal ON</span><span class="chip on">Kyverno ENFORCE</span></div>
+    <div class="verdict" data-v><b>—</b><small>waiting…</small></div>
+    <div class="pills" data-pills></div>
+    <table><thead><tr><th>pod</th><th>image</th><th></th></tr></thead><tbody data-pods></tbody></table>
+    <div class="facts">
+      <div class="fact"><i class="y">✓</i>checks a pod before it is created</div>
+      <div class="fact"><i class="y">✓</i>reverts hand-edits to the live cluster</div>
+      <div class="fact"><i class="y">✓</i>stops a bad commit from running</div>
+    </div>
+  </section>
+
+  <section class="term" id="cmdR"><div class="th"><span><span class="dot"></span>Terminal · AutoGuard-Loop <i>(namespace default)</i></span><span id="busyR"></span></div><div class="out"></div><form class="inrow"><span>$</span><input autocomplete="off" spellcheck="false" placeholder="type a command, Enter to run"></form></section>
+
+  <section class="term" id="logL"><div class="th"><span><span class="dot"></span>Live log · existing system</span><i id="noteL">timestamps from this page</i></div><div class="out"></div></section>
+  <section class="term" id="logR"><div class="th"><span><span class="dot"></span>Live log · AutoGuard-Loop</span><i id="noteR">cluster polled about every 2.5 s</i></div><div class="out"></div></section>
+</div>
+
+<script>
+(function(){
+var $=function(s,r){return (r||document).querySelector(s)};
+var token=new URLSearchParams(location.search).get('t')||'';
+var SAFE='',MOCK=false,state=null,busy=false;
+var PANES={};['cmdL','cmdR','logL','logR'].forEach(function(id){PANES[id]=$('#'+id+' .out')});
+var timers={vanilla:null,guard:null};
+
+function atBottom(el){return el.scrollHeight-el.scrollTop-el.clientHeight<40}
+function add(pane,cls,text,extra){
+  var el=PANES[pane];if(!el)return;var stick=atBottom(el);
+  var d=document.createElement('div');d.className=cls;
+  if(extra){var s=document.createElement('span');s.className='ts';s.textContent=extra;d.appendChild(s)}
+  d.appendChild(document.createTextNode(text));el.appendChild(d);
+  while(el.childNodes.length>600)el.removeChild(el.firstChild);
+  if(stick)el.scrollTop=el.scrollHeight;
+}
+function hhmmss(t){return new Date(t*1000).toTimeString().slice(0,8)}
+function setMode(){var m=$('#mode');if(MOCK){m.textContent='MOCK · simulated, not your cluster';m.className='mode mock'}else{m.textContent='LIVE · real cluster';m.className='mode live'}}
+
+function handle(ev){
+  switch(ev.type){
+    case 'hello':SAFE=ev.safe_image;MOCK=ev.mock;setMode();break;
+    case 'cmd':add(ev.pane,'cmd',ev.text);break;
+    case 'out':add(ev.pane,'',ev.text);break;
+    case 'err':add(ev.pane,'err',ev.text);break;
+    case 'end':if(ev.code!==0)add(ev.pane,'end','[exit '+ev.code+']');break;
+    case 'log':add(ev.pane,'lv-'+(ev.level||'info'),ev.text,hhmmss(ev.ts));break;
+    case 'mark':startTimers(ev.kind,ev.ts);break;
+    case 'busy':busy=ev.value;syncButtons();if(!busy){$('#bNext').disabled=true;$('#narr').classList.remove('wait')}break;
+    case 'narrate':$('#nstep').textContent=ev.done?'done':'step '+ev.i+' of '+ev.n;$('#ntext').textContent=ev.text;break;
+    case 'wait':$('#narr').classList.toggle('wait',ev.value);$('#bNext').disabled=!ev.value;break;
+    case 'state':state=ev;render();break;
+  }
+}
+
+/* ---------- comparison boxes ---------- */
+function isRoot(p){return p.privileged||!p.nonroot}
+function drifted(s){var p=(s.pods||[]).find(function(x){return x.name==='compliant-safe-pod'});return !!p&&p.image!==SAFE}
+function blocked(s){return !!(s.op&&(s.op.message||'').indexOf('blocked due to')>=0)}
+
+function startTimers(kind,ts){timers.vanilla={kind:kind,t0:ts,done:null};timers.guard={kind:kind,t0:ts,done:null}}
+function tickTimers(side,s){
+  var t=timers[side];if(!t||t.done!==null)return;var now=Date.now()/1000;
+  if(t.kind==='tamper'&&side==='guard'&&!drifted(s)&&s.sync==='Synced'&&now-t.t0>1.5){t.done=now-t.t0;t.label='config restored after ~'+t.done.toFixed(1)+' s'}
+  if(t.kind==='push'&&side==='vanilla'&&(s.pods||[]).some(isRoot)){t.done=now-t.t0;t.label='root pod running after ~'+t.done.toFixed(1)+' s'}
+  if(t.kind==='push'&&side==='guard'&&blocked(s)){t.done=now-t.t0;t.label='denied after ~'+t.done.toFixed(1)+' s'}
+}
+function elapsed(side,keep){var t=timers[side];if(!t)return '';if(t.done!==null)return t.label;if(keep)return keep+Math.max(0,Date.now()/1000-t.t0).toFixed(0)+' s';return ''}
+
+function verdict(side,s){
+  if(s.missing)return {c:'warn',h:'Not set up yet',s:'Argo CD app not found for this side'};
+  var rootPods=(s.pods||[]).filter(isRoot);
+  if(rootPods.length)return {c:'bad',h:'COMPROMISED · root pod running',s:elapsed(side)||'privileged container is live in the cluster'};
+  if(side==='guard'&&blocked(s)){var r=s.op&&s.op.retry?'  ·  Argo retry '+s.op.retry+'/5':'';return {c:'good',h:'BLOCKED · denied by Kyverno',s:(elapsed(side)||'cluster unchanged')+r}}
+  if(drifted(s)){if(side==='guard')return {c:'warn',h:'Drift detected · self-healing…',s:elapsed(side,'drifted for ')};return {c:'bad',h:'DRIFTED · live pod differs from Git',s:elapsed(side,'not reverted · drifted for ')||'nothing will fix it automatically'}}
+  if(timers[side]&&timers[side].done!==null&&side==='guard'&&timers[side].kind==='tamper')return {c:'good',h:'RESTORED · matches Git again',s:timers[side].label};
+  return {c:'',h:'Clean · matches Git',s:'no attack in progress'};
+}
+function pillClass(v,good){return 'pill '+(v===good?'good':(v==='Degraded'||v==='OutOfSync'?'warn':''))}
+function renderBox(side,box){
+  var s=state.state&&state.state[side];var v=$('[data-v]',box),pl=$('[data-pills]',box),tb=$('[data-pods]',box);
+  if(!s){v.className='verdict';v.querySelector('b').textContent='no data';v.querySelector('small').textContent=state.error||'';pl.textContent='';tb.textContent='';return}
+  tickTimers(side,s);var d=verdict(side,s);
+  v.className='verdict '+d.c;v.querySelector('b').textContent=d.h;v.querySelector('small').textContent=d.s;
+  pl.textContent='';
+  [['Argo: '+s.sync,pillClass(s.sync,'Synced')],[s.health,pillClass(s.health,'Healthy')]].forEach(function(x){var e=document.createElement('span');e.className=x[1];e.textContent=x[0];pl.appendChild(e)});
+  tb.textContent='';
+  (s.pods||[]).forEach(function(p){
+    var tr=document.createElement('tr');
+    [p.name,p.image].forEach(function(t){var td=document.createElement('td');td.textContent=t;tr.appendChild(td)});
+    var f=document.createElement('td');f.className='flag';
+    if(isRoot(p)){f.textContent='ROOT';f.className+=' bad'}else if(p.name==='compliant-safe-pod'&&p.image!==SAFE){f.textContent='DRIFT';f.className+=' bad'}else if(p.ready){f.textContent='ok';f.className+=' good'}else{f.textContent=p.phase||'…'}
+    tr.appendChild(f);tb.appendChild(tr);
+  });
+}
+function render(){
+  var e=$('#err');if(state.error){e.textContent='cluster not reachable: '+state.error+' (is Minikube running?)';e.className='errbar on'}else e.className='errbar';
+  renderBox('vanilla',$('#cmpL'));renderBox('guard',$('#cmpR'));
+}
+setInterval(function(){if(state)render()},1000);
+
+/* ---------- controls ---------- */
+function syncButtons(){
+  document.querySelectorAll('[data-s]').forEach(function(b){b.disabled=busy});
+  $('#busyL').textContent=busy?'running…':'';$('#busyR').textContent=busy?'running…':'';
+  document.querySelectorAll('.th .dot').forEach(function(d){d.className='dot'+(busy?' run':'')});
+}
+function post(path,body){return fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Token':token},body:JSON.stringify(body||{})}).then(function(r){return r.json()})}
+document.querySelectorAll('[data-s]').forEach(function(b){b.addEventListener('click',function(){post('/api/scenario',{name:b.dataset.s,pace:pace}).then(function(r){if(r.error)alert(r.error)})})});
+var pace='slow';
+document.querySelectorAll('#pace button').forEach(function(b){b.addEventListener('click',function(){pace=b.dataset.p;document.querySelectorAll('#pace button').forEach(function(x){x.setAttribute('aria-pressed',x===b)})})});
+$('#bNext').addEventListener('click',function(){post('/api/next')});
+document.addEventListener('keydown',function(e){if((e.key===' '||e.key==='ArrowRight')&&!$('#bNext').disabled&&document.activeElement.tagName!=='INPUT'){e.preventDefault();post('/api/next')}});
+$('#bStop').addEventListener('click',function(){post('/api/stop')});
+['cmdL','cmdR'].forEach(function(id){
+  var form=$('#'+id+' form'),input=$('#'+id+' input'),hist=[],hi=0;
+  form.addEventListener('submit',function(e){e.preventDefault();var c=input.value.trim();if(!c)return;hist.push(c);hi=hist.length;input.value='';post('/api/run',{pane:id,cmd:c})});
+  input.addEventListener('keydown',function(e){if(e.key==='ArrowUp'&&hi>0){hi--;input.value=hist[hi];e.preventDefault()}else if(e.key==='ArrowDown'){hi=Math.min(hist.length,hi+1);input.value=hist[hi]||'';e.preventDefault()}});
+});
+
+/* ---------- connection ---------- */
+function connect(){
+  if(!token){$('#mode').textContent='open the URL printed in the terminal (it contains ?t=…)';return}
+  var es=new EventSource('/events?t='+encodeURIComponent(token));
+  es.onmessage=function(m){try{handle(JSON.parse(m.data))}catch(x){}};
+  es.onerror=function(){var m=$('#mode');m.textContent='server not reachable';m.className='mode off'};
+}
+connect();
+})();
+</script>
+</body>
+</html>
