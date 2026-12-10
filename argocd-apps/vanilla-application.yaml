@@ -1,0 +1,22 @@
+# "Existing practice" baseline for the live demo dashboard:
+# plain GitOps - auto-sync from Git, but NO self-heal and NO prune.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vanilla-pipeline
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: 'https://github.com/Don-Cornelius-B/devops-core-infrastructure-fyp.git'
+    targetRevision: HEAD
+    path: apps-vanilla
+  destination:
+    server: 'https://kubernetes.default.svc'
+    namespace: vanilla
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: false
+    syncOptions:
+    - CreateNamespace=true

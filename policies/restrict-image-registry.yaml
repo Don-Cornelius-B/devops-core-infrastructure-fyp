@@ -1,0 +1,26 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: restrict-image-registry
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+  - name: validate-registries
+    match:
+      any:
+      - resources:
+          kinds:
+          - Pod
+    exclude:
+      any:
+      - resources:
+          namespaces:
+          - argocd
+          - vanilla   # demo baseline namespace: no admission checks
+    validate:
+      message: "Security Violation: This image registry is untrusted! Images must originate from verified official repositories."
+      pattern:
+        spec:
+          containers:
+          - image: "redis* | nginx* | gcr.io/* | docker.io/library/* | docker.io/nginxinc/*"

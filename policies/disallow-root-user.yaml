@@ -22,6 +22,7 @@ spec:
       - resources:
           namespaces:
           - argocd
+          - vanilla   # demo baseline namespace: no admission checks
     validate:
       message: "Security Violation: Running containers as the root user is strictly prohibited in this cluster!"
       pattern:
