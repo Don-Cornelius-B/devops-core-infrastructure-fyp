@@ -11,13 +11,18 @@ Binds to 127.0.0.1 only and requires the random token printed at start-up.
 """
 import argparse
 import copy
+import datetime
 import json
 import os
 import queue
+import re
 import secrets
+import shutil
 import signal
 import subprocess
+import stat
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -32,6 +37,7 @@ SIDES = {
 }
 ENV = dict(os.environ, TERM="dumb", NO_COLOR="1", GIT_TERMINAL_PROMPT="0", GIT_PAGER="cat", PAGER="cat")
 MOCK = False
+NOISE = re.compile(r"E\d{4} [\d:.]+\s+\d+ logFile\.go:\d+\] failed to close the audit log: [^\n]*")
 
 DENY_MSG = ('one or more objects failed to apply, reason: admission webhook "validate.kyverno.svc-fail" denied the '
             'request: resource Pod/default/non-compliant-root-pod was blocked due to the following policies '
@@ -125,6 +131,10 @@ class Differ:
             po, no = p.get("op") or {}, s.get("op") or {}
             if no and no != po:
                 msg = no.get("message") or ""
+                if "blocked due to" in msg and s["sync"] == "Synced":
+                    if no.get("phase") in ("Failed", "Error") and po.get("phase") != no.get("phase"):
+                        log(side, "earlier retry operation finished (Git was already fixed)", "info")
+                    continue
                 if "blocked due to" in msg:
                     if no.get("retry") != po.get("retry") and no.get("retry"):
                         log(side, "Argo CD retry %s: Kyverno denied again" % no["retry"], "warn")
@@ -152,6 +162,28 @@ def summarize_pod(p):
         "privileged": bool(sc.get("privileged")),
         "nonroot": bool(sc.get("runAsNonRoot")),
     }
+
+
+MARK = {"ts": None}  # when the last attack was launched from this dashboard
+
+
+def parse_iso(t):
+    try:
+        return datetime.datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def op_is_current(sync, op):
+    """Argo keeps the last operation forever, so a failed sync from an old run would look like a fresh block.
+    Only trust the operation if it started after an attack launched here, or (for attacks made by hand in
+    the free terminal) while the app is OutOfSync and the operation is recent."""
+    started = parse_iso(op.get("startedAt", ""))
+    if started is None:
+        return False
+    if MARK["ts"] is not None and started >= MARK["ts"] - 5:
+        return True
+    return sync == "OutOfSync" and time.time() - started < 900
 
 
 def kubectl_json(args):
@@ -192,11 +224,13 @@ def poll_real():
             continue
         st = a.get("status", {})
         op = st.get("operationState") or {}
+        sync = st.get("sync", {}).get("status", "Unknown")
         out[side] = {
-            "sync": st.get("sync", {}).get("status", "Unknown"),
+            "sync": sync,
             "health": st.get("health", {}).get("status", "Unknown"),
             "pods": pods,
-            "op": {"phase": op.get("phase"), "message": op.get("message", ""), "retry": op.get("retryCount", 0)} if op else None,
+            "op": {"phase": op.get("phase"), "message": op.get("message", ""), "retry": op.get("retryCount", 0)}
+            if op and op_is_current(sync, op) else None,
         }
     return out, None
 
@@ -291,8 +325,11 @@ class Runner:
         killer.daemon = True
         killer.start()
         for line in proc.stdout:
+            clean = NOISE.sub("", line)
+            if not clean.strip() and clean != line:
+                continue
             for p in panes:
-                say(p, line.rstrip("\n"))
+                say(p, clean.rstrip("\n"))
             if self.line_delay:
                 time.sleep(self.line_delay)
         rc = proc.wait()
@@ -321,7 +358,7 @@ class Runner:
             return "busy: %s" % self.running
         self.cancel.clear()
         self.next_evt.clear()
-        self.pace = pace if pace in PACE_SECS else "slow"
+        self.pace = "fast" if name == "reset" else (pace if pace in PACE_SECS else "slow")
         self.line_delay = {"slow": 0.35, "manual": 0.35, "fast": 0.0}[self.pace]
         self.running = name
         bus.publish({"type": "busy", "value": True, "name": name})
@@ -369,6 +406,7 @@ class Runner:
     def _run_step(self, step, tag):
         who = step["who"]
         if step.get("mark"):
+            MARK["ts"] = time.time()
             bus.publish({"type": "mark", "kind": step["mark"]})
         if who == "shared":
             panes = [c["cmd"] for c in SIDES.values()]
@@ -647,6 +685,23 @@ class H(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
 
+def ensure_kubectl():
+    """Shell aliases are invisible to scripts. If there is no real kubectl but minikube exists
+    (alias kubectl='minikube kubectl --'), put a tiny wrapper first on PATH."""
+    if shutil.which("kubectl", path=ENV.get("PATH")):
+        return "kubectl found on PATH"
+    mk = shutil.which("minikube", path=ENV.get("PATH"))
+    if not mk:
+        return "WARNING: neither kubectl nor minikube found on PATH"
+    d = tempfile.mkdtemp(prefix="autoguard-bin-")
+    p = os.path.join(d, "kubectl")
+    with open(p, "w") as f:
+        f.write('#!/bin/sh\nexec "%s" kubectl -- "$@"\n' % mk)
+    os.chmod(p, os.stat(p).st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    ENV["PATH"] = d + os.pathsep + ENV.get("PATH", "")
+    return "kubectl is an alias here: using wrapper for 'minikube kubectl --'"
+
+
 def main():
     global MOCK
     ap = argparse.ArgumentParser()
@@ -654,6 +709,8 @@ def main():
     ap.add_argument("--port", type=int, default=8765)
     a = ap.parse_args()
     MOCK = a.mock
+    if not MOCK:
+        print(ensure_kubectl())
     threading.Thread(target=poller, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
     srv.daemon_threads = True

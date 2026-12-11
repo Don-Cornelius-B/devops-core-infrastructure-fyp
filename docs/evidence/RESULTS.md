@@ -45,3 +45,8 @@ Commit 7a9d9da added `apps/root-pod.yaml` (privileged container, no `runAsNonRoo
 - `availability-probe.txt`: probe script and result
 
 Copy these from WSL into this folder when available: `/tmp/b_start.txt`, `/tmp/b_t0.txt`, `/tmp/b_t5m12.txt` (full `describe` output at start and end of the window).
+
+## Re-run 11 Dec 2026: availability across the full retry window
+Probe (scripts/availability-probe.sh, 0.5 s interval) ran 16:36:04Z-16:44:04Z during Scenario B from the dashboard.
+Argo retry window 16:37:05Z-16:42:18Z (5m13s). Probe covered the whole window: samples=862 ok=862 fail=0 availability=100.00%.
+Details: availability-probe-full-*.txt

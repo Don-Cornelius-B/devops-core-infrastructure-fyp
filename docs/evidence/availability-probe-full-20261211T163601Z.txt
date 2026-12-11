@@ -1,0 +1,16 @@
+Co-tenant availability probe (full retry window)
+Target: pod/compliant-safe-pod via port-forward, GET localhost:8080, 0.5 s sleep, curl --max-time 0.4
+Planned duration: 480s
+START (UTC): 2026-12-11T16:36:04Z
+END (UTC): 2026-12-11T16:44:04Z
+elapsed=480.22s
+samples=862 ok=862 fail=0 availability=100.00%
+
+--- Argo CD operation record for the same run (kubectl get application core-application-pipeline -n argocd, captured 2026-12-11 ~16:45Z) ---
+operationState.startedAt:  2026-12-11T16:37:05Z
+operationState.finishedAt: 2026-12-11T16:42:18Z
+operationState.phase:      Failed   (5 retries denied by Kyverno, then Argo gave up)
+Retry window = 5m13s (313 s)
+Probe window = 16:36:04Z -> 16:44:04Z (480 s): starts 61 s before the retry window and ends 106 s after it, so it covers the entire window.
+Result over the full probe window: samples=862 ok=862 fail=0 availability=100.00%
+Scenario B was triggered from the live dashboard (Fast pace). Push at ~22:06:59 IST (16:36:59Z).

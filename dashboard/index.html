@@ -191,7 +191,7 @@ function handle(ev){
 /* ---------- comparison boxes ---------- */
 function isRoot(p){return p.privileged||!p.nonroot}
 function drifted(s){var p=(s.pods||[]).find(function(x){return x.name==='compliant-safe-pod'});return !!p&&p.image!==SAFE}
-function blocked(s){return !!(s.op&&(s.op.message||'').indexOf('blocked due to')>=0)}
+function blocked(s){return s.sync==='OutOfSync'&&!!(s.op&&(s.op.message||'').indexOf('blocked due to')>=0)}
 
 function startTimers(kind,ts){timers.vanilla={kind:kind,t0:ts,done:null};timers.guard={kind:kind,t0:ts,done:null}}
 function tickTimers(side,s){
